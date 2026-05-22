@@ -1,1 +1,118 @@
-
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dungeon Crawler Roguelike</title>
+    <!-- [ANCORA_CSS] Reset mobile, Grid do Mapa, Grid de Combate e Modais -->
+    <style>
+        :root {
+            --bg-color: #0a0a0c;
+            --bg-panel: #141419;
+            --text-primary: #e0e0e0;
+            --text-secondary: #888890;
+            --accent-gold: #c9a55c;
+            --accent-crimson: #8b2e2e;
+            --accent-mana: #3a5c8b;
+            --border-color: #2a2a30;
+            --font-ascii: 'Courier New', Courier, monospace;
+            --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { background-color: var(--bg-color); color: var(--text-primary); font-family: var(--font-ui); height: 100vh; width: 100vw; overflow: hidden; display: flex; flex-direction: column; }
+        .hidden { display: none !important; }
+        #hud-global { height: 60px; background: var(--bg-panel); border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; padding: 0 15px; font-size: 0.9rem; font-weight: bold; z-index: 10; }
+        .hud-stat { display: flex; align-items: center; gap: 8px; }
+        .stat-icon { font-size: 1.2rem; }
+        .stat-value { color: var(--accent-gold); }
+        .floor-indicator { color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; }
+        #tela-exploracao { flex: 1; display: flex; flex-direction: column; }
+        #viewport-ascii { flex: 1; background-color: #000; font-family: var(--font-ascii); font-size: 14px; line-height: 14px; display: flex; justify-content: center; align-items: center; overflow: hidden; white-space: pre; text-align: center; padding: 10px; color: #aaa; border-bottom: 1px solid var(--border-color); }
+        #dpad-container { height: 180px; background: var(--bg-panel); display: flex; justify-content: center; align-items: center; padding: 10px; }
+        .dpad-grid { display: grid; grid-template-columns: repeat(3, 60px); grid-template-rows: repeat(3, 60px); gap: 8px; }
+        .dpad-btn { background: #2a2a30; border: 2px solid #3a3a40; border-radius: 12px; color: var(--text-secondary); font-size: 1.5rem; display: flex; justify-content: center; align-items: center; cursor: pointer; transition: all 0.1s; box-shadow: 0 4px 0 #1a1a20; }
+        .dpad-btn:active { transform: translateY(4px); box-shadow: 0 0 0 #1a1a20; background: var(--accent-gold); color: #000; }
+        .dpad-btn.center { background: var(--accent-crimson); border-color: #5a1a1a; color: white; font-size: 1rem; font-weight: bold; }
+        #tela-combate { flex: 1; display: flex; flex-direction: column; background: linear-gradient(180deg, #1a1a20 0%, #0a0a0c 100%); padding: 10px; }
+        .combat-status-area { display: flex; justify-content: space-between; align-items: flex-start; padding: 10px; height: 100px; }
+        .combatant-card { background: rgba(0,0,0,0.6); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px; width: 45%; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        .combatant-name { font-weight: bold; font-size: 0.9rem; margin-bottom: 5px; display: flex; justify-content: space-between; }
+        .hp-bar-container { width: 100%; height: 8px; background: #333; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+        .hp-bar-fill { height: 100%; background: var(--accent-crimson); width: 100%; transition: width 0.3s ease; }
+        .mp-bar-container { width: 100%; height: 4px; background: #333; border-radius: 2px; overflow: hidden; margin-top: 4px; }
+        .mp-bar-fill { height: 100%; background: var(--accent-mana); width: 100%; transition: width 0.3s ease; }
+        .stat-text { font-size: 0.75rem; color: var(--text-secondary); }
+        .combat-log-box { flex: 1; background: rgba(0,0,0,0.8); border: 1px solid var(--border-color); border-radius: 8px; margin: 10px 0; padding: 15px; font-family: var(--font-ascii); font-size: 0.9rem; color: var(--text-primary); overflow-y: auto; display: flex; align-items: center; justify-content: center; text-align: center; }
+        .combat-menu-grid { height: 140px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; }
+        .action-btn { background: var(--bg-panel); border: 2px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 1rem; font-weight: bold; text-transform: uppercase; cursor: pointer; transition: all 0.1s; display: flex; justify-content: center; align-items: center; box-shadow: 0 4px 0 #0a0a0c; }
+        .action-btn:active { transform: translateY(4px); box-shadow: none; background: var(--accent-gold); color: #000; }
+        .action-btn.attack { border-color: var(--accent-crimson); color: var(--accent-crimson); }
+        .action-btn.skills { border-color: var(--accent-mana); color: var(--accent-mana); }
+        .action-btn.items { border-color: var(--accent-gold); color: var(--accent-gold); }
+        .action-btn.flee { border-color: var(--text-secondary); color: var(--text-secondary); }
+    </style>
+</head>
+<body>
+    <!-- [ANCORA_HUD_GLOBAL] -->
+    <header id="hud-global">
+        <div class="hud-stat floor-indicator"><span class="stat-icon">🏰</span><span id="hud-floor">Andar 1</span></div>
+        <div class="hud-stat"><span class="stat-icon">💰</span><span id="hud-gold" class="stat-value">0</span></div>
+        <div class="hud-stat"><span class="stat-icon">💎</span><span id="hud-gems" class="stat-value">0</span></div>
+    </header>
+    <!-- [ANCORA_TELA_EXPLORACAO] -->
+    <main id="tela-exploracao">
+        <div id="viewport-ascii"><div style="color: #444;">Aguardando geracao da masmorra...<br>[Use o D-Pad abaixo]</div></div>
+        <div id="dpad-container">
+            <div class="dpad-grid">
+                <div class="dpad-btn" data-dir="nw">↖</div><div class="dpad-btn" data-dir="n">↑</div><div class="dpad-btn" data-dir="ne">↗</div>
+                <div class="dpad-btn" data-dir="w">←</div><div class="dpad-btn center" data-dir="wait">●</div><div class="dpad-btn" data-dir="e">→</div>
+                <div class="dpad-btn" data-dir="sw">↙</div><div class="dpad-btn" data-dir="s">↓</div><div class="dpad-btn" data-dir="se">↘</div>
+            </div>
+        </div>
+    </main>
+    <!-- [ANCORA_TELA_COMBATE] -->
+    <main id="tela-combate" class="hidden">
+        <div class="combat-status-area">
+            <div class="combatant-card">
+                <div class="combatant-name"><span id="combat-hero-name">Heroi</span><span class="stat-text" id="combat-hero-lvl">Lv.1</span></div>
+                <div class="hp-bar-container"><div id="combat-hero-hp-bar" class="hp-bar-fill" style="width: 100%;"></div></div>
+                <div class="stat-text" style="text-align: right;"><span id="combat-hero-hp-text">100/100</span></div>
+                <div class="mp-bar-container"><div id="combat-hero-mp-bar" class="mp-bar-fill" style="width: 100%;"></div></div>
+                <div class="stat-text" style="text-align: right;"><span id="combat-hero-mp-text">50/50</span></div>
+            </div>
+            <div class="combatant-card" style="border-color: var(--accent-crimson);">
+                <div class="combatant-name"><span id="combat-monster-name" style="color: var(--accent-crimson);">Slime</span><span class="stat-text" id="combat-monster-lvl">Lv.1</span></div>
+                <div class="hp-bar-container"><div id="combat-monster-hp-bar" class="hp-bar-fill" style="width: 100%;"></div></div>
+                <div class="stat-text" style="text-align: right;"><span id="combat-monster-hp-text">30/30</span></div>
+                <div style="margin-top: 8px; text-align: center; font-size: 2rem;">👾</div>
+            </div>
+        </div>
+        <div class="combat-log-box" id="combat-log">Um Slime selvagem apareceu!</div>
+        <div class="combat-menu-grid">
+            <button class="action-btn attack" id="btn-atk">Atacar</button>
+            <button class="action-btn skills" id="btn-skill">Habilidades</button>
+            <button class="action-btn items" id="btn-item">Inventario</button>
+            <button class="action-btn flee" id="btn-flee">Fugir</button>
+        </div>
+    </main>
+    <script>
+        // [ANCORA_DADOS]
+        const DB = { classes: { warrior: { name: "Guerreiro", baseHp: 120, baseMp: 20, atk: 15, def: 10 }, rogue: { name: "Ladino", baseHp: 90, baseMp: 40, atk: 18, def: 6 }, mage: { name: "Mago", baseHp: 70, baseMp: 80, atk: 22, def: 4 } }, monsters: { slime: { name: "Slime", hp: 30, atk: 8, def: 2, xp: 10 }, skeleton: { name: "Esqueleto", hp: 45, atk: 12, def: 5, xp: 15 }, goblin: { name: "Goblin", hp: 40, atk: 14, def: 3, xp: 12 } } };
+        // [ANCORA_ESTADO]
+        const State = { ui: { currentScreen: 'exploration' }, player: { floor: 1, gold: 0, gems: 0, class: 'warrior', lvl: 1, hp: 120, maxHp: 120, mp: 20, maxMp: 20, atk: 15, def: 10 }, combat: { active: false, monster: null, turn: 'player' } };
+        // [ANCORA_MATEMATICA]
+        const MathSys = { calculateDamage: (attacker, defender) => { const mitigation = 100 / (100 + defender.def); return Math.floor(attacker.atk * mitigation); }, scaleMonsterStats: (baseStats, floor) => { const m = 1 + (floor * 0.1); return { hp: Math.floor(baseStats.hp * m), atk: Math.floor(baseStats.atk * m), def: Math.floor(baseStats.def * m) }; } };
+        // [ANCORA_GERADOR]
+        const Generator = { generateMapPreview: () => { let map = ""; for(let i=0; i<15; i++) { for(let j=0; j<20; j++) map += Math.random() > 0.8 ? "#" : "."; map += "\n"; } return map; } };
+        // [ANCORA_ENGINE_EXPLORACAO]
+        const ExplorationEngine = { init: () => { document.getElementById('viewport-ascii').textContent = Generator.generateMapPreview(); ExplorationEngine.bindInputs(); UI.updateHud(); }, bindInputs: () => { document.querySelectorAll('.dpad-btn').forEach(btn => { btn.addEventListener('touchstart', (e) => { e.preventDefault(); ExplorationEngine.handleInput(btn.dataset.dir); }); btn.addEventListener('mousedown', () => ExplorationEngine.handleInput(btn.dataset.dir)); }); document.addEventListener('keydown', (e) => { const keyMap = { 'ArrowUp':'n','ArrowDown':'s','ArrowLeft':'w','ArrowRight':'e','w':'n','s':'s','a':'w','d':'e',' ':'wait' }; if(keyMap[e.key]) ExplorationEngine.handleInput(keyMap[e.key]); }); }, handleInput: (dir) => { if(dir === 'wait') UI.log("Voce espera um turno..."); else if(Math.random() > 0.7) CombatEngine.startEncounter('slime'); } };
+        // [ANCORA_ENGINE_COMBATE]
+        const CombatEngine = { startEncounter: (monsterKey) => { const base = DB.monsters[monsterKey]; const scaled = MathSys.scaleMonsterStats(base, State.player.floor); State.combat.active = true; State.combat.monster = { ...base, ...scaled, maxHp: scaled.hp }; State.combat.turn = 'player'; UI.switchScreen('combat'); UI.updateCombatUI(); UI.log("Um " + State.combat.monster.name + " selvagem apareceu!"); }, playerAction: (type) => { if(State.combat.turn !== 'player') return; if(type === 'attack') { const dmg = MathSys.calculateDamage(State.player, State.combat.monster); State.combat.monster.hp -= dmg; UI.log("Voce atacou " + State.combat.monster.name + " causando " + dmg + " dano!"); UI.updateCombatUI(); if(State.combat.monster.hp <= 0) { setTimeout(() => CombatEngine.endCombat(true), 1000); return; } } else if(type === 'flee') { UI.log("Voce tentou fugir..."); setTimeout(() => CombatEngine.endCombat(true), 1000); return; } State.combat.turn = 'monster'; setTimeout(CombatEngine.monsterTurn, 1000); }, monsterTurn: () => { if(!State.combat.active) return; const dmg = MathSys.calculateDamage(State.combat.monster, State.player); State.player.hp -= dmg; UI.log(State.combat.monster.name + " atacou voce causando " + dmg + " dano!"); UI.updateCombatUI(); if(State.player.hp <= 0) { setTimeout(() => { alert("GAME OVER"); location.reload(); }, 1000); } else State.combat.turn = 'player'; }, endCombat: (victory) => { State.combat.active = false; State.combat.monster = null; if(victory) UI.log("Vitoria! Ganhou XP e Ouro."); setTimeout(() => { UI.switchScreen('exploration'); document.getElementById('viewport-ascii').textContent = Generator.generateMapPreview(); }, 1500); } };
+        // [ANCORA_SISTEMAS]
+        const Systems = { saveGame: () => localStorage.setItem('rogueSave', JSON.stringify(State.player)), loadGame: () => { const saved = localStorage.getItem('rogueSave'); if(saved) { Object.assign(State.player, JSON.parse(saved)); UI.updateHud(); } } };
+        // [ANCORA_INTERFACE]
+        const UI = { switchScreen: (screen) => { document.getElementById('tela-exploracao').classList.toggle('hidden', screen !== 'exploration'); document.getElementById('tela-combate').classList.toggle('hidden', screen !== 'combat'); State.ui.currentScreen = screen; }, updateHud: () => { document.getElementById('hud-floor').textContent = "Andar " + State.player.floor; document.getElementById('hud-gold').textContent = State.player.gold; document.getElementById('hud-gems').textContent = State.player.gems; }, updateCombatUI: () => { const hpPct = (State.player.hp / State.player.maxHp) * 100; const mpPct = (State.player.mp / State.player.maxMp) * 100; document.getElementById('combat-hero-hp-bar').style.width = Math.max(0, hpPct) + "%"; document.getElementById('combat-hero-mp-bar').style.width = Math.max(0, mpPct) + "%"; document.getElementById('combat-hero-hp-text').textContent = State.player.hp + "/" + State.player.maxHp; document.getElementById('combat-hero-mp-text').textContent = State.player.mp + "/" + State.player.maxMp; if(State.combat.monster) { const mHpPct = (State.combat.monster.hp / State.combat.monster.maxHp) * 100; document.getElementById('combat-monster-hp-bar').style.width = Math.max(0, mHpPct) + "%"; document.getElementById('combat-monster-hp-text').textContent = State.combat.monster.hp + "/" + State.combat.monster.maxHp; document.getElementById('combat-monster-name').textContent = State.combat.monster.name; } }, log: (msg) => { document.getElementById('combat-log').textContent = msg; } };
+        window.onload = () => { Systems.loadGame(); ExplorationEngine.init(); document.getElementById('btn-atk').onclick = () => CombatEngine.playerAction('attack'); document.getElementById('btn-flee').onclick = () => CombatEngine.playerAction('flee'); document.getElementById('btn-skill').onclick = () => UI.log("Menu de Habilidades (Em breve)"); document.getElementById('btn-item').onclick = () => UI.log("Inventario (Em breve)"); };
+    </script>
+</body>
+</html>
